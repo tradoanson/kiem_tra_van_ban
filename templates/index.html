@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Kiểm tra thể thức văn bản — NĐ 30/2020 &amp; HD 05-HD/VPTW (2026)</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">✓</div>
+        <div>
+          <h1>Kiểm tra Thể thức &amp; Kỹ thuật Trình bày Văn bản</h1>
+          <p>Căn cứ: <strong>Nghị định 30/2020/NĐ-CP</strong> (05/3/2020) &amp; <strong>Hướng dẫn 05-HD/VPTW</strong> (27/5/2026)</p>
+        </div>
+      </div>
+      <nav class="nav-tabs" role="tablist">
+        <a class="nav-tab" href="{{ url_for('drafting') }}">Soạn dự thảo</a>
+        <button class="nav-tab active" data-tab="checker" role="tab">Kiểm tra văn bản</button>
+        <button class="nav-tab" data-tab="compare" role="tab">So sánh 2 quy định</button>
+        <button class="nav-tab" data-tab="reference" role="tab">Bảng tra cứu chuẩn</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <!-- TAB 1: KIỂM TRA VĂN BẢN -->
+    <section id="tab-checker" class="tab-panel active">
+      <div class="card input-card">
+        <div class="input-header">
+          <div class="sub-tabs">
+            <button class="sub-tab active" data-input="file">Tải tệp Word (.docx / .txt)</button>
+            <button class="sub-tab" data-input="text">Dán nội dung trực tiếp</button>
+          </div>
+          <div class="mode-picker">
+            <label for="reg-mode">Quy định:</label>
+            <select id="reg-mode">
+              <option value="auto">Tự động nhận diện</option>
+              <option value="nd30">NĐ 30/2020 (Hành chính)</option>
+              <option value="hd05">HD 05-HD/VPTW (Đảng)</option>
+            </select>
+            <label for="report-type-mode">Loại báo cáo:</label>
+            <select id="report-type-mode">
+              <option value="auto">Tự động nhận diện</option>
+              <option value="bc_dinh_ky">Báo cáo định kỳ</option>
+              <option value="bc_so_ket_tong_ket">Báo cáo sơ kết / tổng kết</option>
+              <option value="bc_chuyen_de">Báo cáo chuyên đề / đột xuất</option>
+              <option value="bc_gui_cap_tren">Báo cáo gửi cấp trên</option>
+              <option value="bc_chinh_tri">Báo cáo chính trị (Đại hội Đảng)</option>
+              <option value="bc_kiem_diem_dai_hoi">BC kiểm điểm / nhân sự Đại hội</option>
+              <option value="bc_chung">Báo cáo chung</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Upload mode -->
+        <div id="input-file-pane" class="input-pane active">
+          <label id="dropzone" class="dropzone" for="file-input">
+            <input id="file-input" type="file" accept=".docx,.txt,.md" multiple hidden />
+            <div class="dropzone-icon">📄</div>
+            <div class="dropzone-title">Kéo thả tập tin <strong>.docx</strong> (hoặc .txt) vào đây, hoặc bấm để chọn</div>
+            <div class="dropzone-sub">Hỗ trợ kiểm tra hàng loạt nhiều file cùng lúc • Phân tích sâu XML (lề, khổ giấy, font, cỡ chữ, giãn dòng, số trang, bảng biểu…)</div>
+          </label>
+          <div id="selected-files" class="selected-files hidden"></div>
+          <div class="action-row">
+            <button id="btn-check-files" class="btn btn-primary" disabled>Kiểm tra tệp đã chọn</button>
+            <div class="sample-bar">
+              <span>Thử nhanh mẫu:</span>
+              <button class="btn-chip" data-sample="nd30">Mẫu chuẩn NĐ 30</button>
+              <button class="btn-chip" data-sample="hd05">Mẫu chuẩn HD 05</button>
+              <button class="btn-chip warn" data-sample="flawed">Mẫu nhiều lỗi</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Text mode -->
+        <div id="input-text-pane" class="input-pane">
+          <input id="text-title" class="text-title-input" type="text" placeholder="Tên văn bản (tùy chọn), ví dụ: Du_thao_Bao_cao.txt" />
+          <textarea id="plain-text-input" rows="10" placeholder="Dán toàn bộ nội dung văn bản (Quốc hiệu/Tiêu đề, Số ký hiệu, Địa danh ngày tháng, Tên loại, Căn cứ, Nội dung, Nơi nhận, Người ký...) vào đây để kiểm tra thể thức nội dung, viết hoa, chữ viết tắt và dấu câu..."></textarea>
+          <div class="action-row">
+            <button id="btn-check-text" class="btn btn-primary">Kiểm tra nội dung văn bản</button>
+            <button id="btn-clear-text" class="btn btn-ghost">Xóa trắng</button>
+          </div>
+        </div>
+
+        <div id="status-banner" class="status-banner hidden"></div>
+      </div>
+
+      <!-- RESULTS AREA -->
+      <div id="results-area" class="hidden">
+        <div id="batch-bar" class="card batch-bar hidden">
+          <div class="batch-title">Kết quả kiểm tra hàng loạt (<span id="batch-count">0</span> văn bản):</div>
+          <div id="batch-pills" class="batch-pills"></div>
+        </div>
+
+        <div class="card summary-card">
+          <div class="summary-top">
+            <div class="score-box">
+              <div class="score-ring" id="score-ring">
+                <span id="score-value">0%</span>
+              </div>
+              <div>
+                <div class="grade-label" id="grade-label">—</div>
+                <div class="doc-name" id="res-filename">—</div>
+              </div>
+            </div>
+            <div class="export-group">
+              <button class="btn btn-export" data-export="xlsx">Xuất Excel (.xlsx)</button>
+              <button class="btn btn-export" data-export="html">Xuất HTML / In</button>
+              <button class="btn btn-export" data-export="json">Xuất JSON</button>
+            </div>
+          </div>
+
+          <div class="meta-grid" id="meta-grid"></div>
+
+          <div class="stat-cards">
+            <button class="stat-card err" data-filter="ERROR">
+              <span class="stat-num" id="cnt-err">0</span>
+              <span class="stat-lbl">Lỗi cần sửa</span>
+            </button>
+            <button class="stat-card warn" data-filter="WARNING">
+              <span class="stat-num" id="cnt-warn">0</span>
+              <span class="stat-lbl">Cảnh báo</span>
+            </button>
+            <button class="stat-card info" data-filter="INFO">
+              <span class="stat-num" id="cnt-info">0</span>
+              <span class="stat-lbl">Lưu ý</span>
+            </button>
+            <button class="stat-card pass" data-filter="PASS">
+              <span class="stat-num" id="cnt-pass">0</span>
+              <span class="stat-lbl">Đạt chuẩn</span>
+            </button>
+          </div>
+
+          <!-- AUTO-FIX BAR -->
+          <div class="autofix-bar">
+            <div class="autofix-info">
+              <strong>Tự động chỉnh sửa theo quy định (kèm Track Changes gốc của Microsoft Word)</strong>
+              <p>Tạo bản mới có bật sẵn <code>Track Changes</code> (<code>&lt;w:del&gt;</code>, <code>&lt;w:ins&gt;</code>, <code>rPrChange</code>, <code>pPrChange</code>, <code>sectPrChange</code>) để bạn mở trong Word xem và Accept/Reject từng thay đổi. Không ghi đè file gốc.</p>
+              <div class="fix-groups" id="fix-groups">
+                <label><input type="checkbox" value="page" checked /> Khổ giấy, lề &amp; số trang</label>
+                <label><input type="checkbox" value="font" checked /> Phông &amp; màu chữ</label>
+                <label><input type="checkbox" value="header" checked /> Quốc hiệu/Tiêu đề, CQ, Số, Ngày</label>
+                <label><input type="checkbox" value="body" checked /> Tên loại, trích yếu, nội dung</label>
+                <label><input type="checkbox" value="report" checked /> Cấu trúc &amp; quy định Báo cáo</label>
+                <label><input type="checkbox" value="recipient" checked /> Nơi nhận &amp; người ký</label>
+                <label><input type="checkbox" value="language" checked /> Viết hoa, dấu câu &amp; phụ lục</label>
+              </div>
+            </div>
+            <div class="autofix-actions">
+              <button id="btn-autofix" class="btn btn-fix">✨ Sửa tự động (kèm Track Changes)</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- FIX RESULT / TRACK CHANGES PANEL -->
+        <div id="fix-result-card" class="card fix-result-card hidden">
+          <div class="fix-header">
+            <div>
+              <h3>Kết quả chỉnh sửa &amp; Track Changes (<span id="fix-total-changes">0</span> thay đổi)</h3>
+              <div class="fix-score-compare" id="fix-score-compare"></div>
+              <p id="fix-audit-id"></p>
+            </div>
+            <div class="fix-download-group">
+              <a id="btn-download-fixed" class="btn btn-fix" href="#">⬇ Tải file đã sửa (có Track Changes)</a>
+              <button id="btn-copy-fixed-text" class="btn btn-export hidden">📋 Sao chép văn bản đã sửa</button>
+              <button id="btn-view-after-check" class="btn btn-export">Xem kết quả kiểm tra lại</button>
+            </div>
+          </div>
+
+          <section id="fix-review" class="fix-section hidden">
+            <h4>Duyệt thay đổi trước khi xuất Word</h4>
+            <p>Chọn các mục muốn áp dụng. Các thay đổi liên kết trong cùng một đoạn hoặc thiết lập trang được duyệt cùng nhau.</p>
+            <div class="draft-actions">
+              <button id="fix-review-all" type="button" class="btn btn-export">Chọn tất cả</button>
+              <button id="fix-review-none" type="button" class="btn btn-export">Bỏ chọn tất cả</button>
+            </div>
+            <div id="fix-review-list"></div>
+            <button id="fix-review-approve" type="button" class="btn btn-fix">Áp dụng lựa chọn</button>
+            <p id="fix-review-status" aria-live="polite"></p>
+          </section>
+          <details class="fix-section" open>
+            <summary>Các mục còn cần xem xét</summary>
+            <ul id="fix-remaining-findings" aria-live="polite"></ul>
+          </details>
+          <div id="fix-diff-section" class="fix-section hidden">
+            <h4>Track Changes nội dung văn bản (xem trước trực quan)</h4>
+            <p class="fix-hint">Quy ước giống Microsoft Word: <span class="diff-del">chữ gạch đỏ = nội dung cũ đã xóa</span> &nbsp;•&nbsp; <span class="diff-ins">chữ xanh gạch chân = nội dung mới đã thêm</span>.</p>
+            <div id="fix-diff-list" class="fix-diff-list"></div>
+          </div>
+
+          <div class="fix-section">
+            <h4>Nhật ký chi tiết mọi thay đổi (gồm định dạng trang, lề, phông, cỡ chữ, giãn dòng)</h4>
+            <div class="table-wrap">
+              <table class="ref-table compact">
+                <thead>
+                  <tr>
+                    <th style="width:48px">#</th>
+                    <th style="width:92px">Loại</th>
+                    <th style="width:165px">Vị trí</th>
+                    <th>Mô tả thay đổi</th>
+                    <th style="width:190px">Trước</th>
+                    <th style="width:190px">Sau</th>
+                    <th style="width:160px">Căn cứ</th>
+                  </tr>
+                </thead>
+                <tbody id="fix-changes-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div id="fix-plain-text-box" class="fix-section hidden">
+            <h4>Văn bản hoàn chỉnh sau khi sửa</h4>
+            <textarea id="fix-plain-text-out" rows="8" readonly></textarea>
+          </div>
+        </div>
+
+        <div class="card findings-card">
+          <div class="toolbar">
+            <div class="filter-pills" id="severity-filters">
+              <button class="f-pill active" data-filter="ALL">Tất cả</button>
+              <button class="f-pill" data-filter="ERROR">Lỗi</button>
+              <button class="f-pill" data-filter="WARNING">Cảnh báo</button>
+              <button class="f-pill" data-filter="INFO">Lưu ý</button>
+              <button class="f-pill" data-filter="PASS">Đạt</button>
+            </div>
+            <div class="search-controls">
+              <select id="category-filter">
+                <option value="ALL">Mọi nhóm tiêu chí</option>
+              </select>
+              <input id="search-input" type="search" placeholder="Tìm nhanh lỗi, điều khoản, vị trí..." />
+            </div>
+          </div>
+          <div id="findings-list" class="findings-list"></div>
+        </div>
+
+        <div class="card checklist-card">
+          <div class="checklist-header">
+            <h3>Hạng mục cần cán bộ kiểm tra thủ công</h3>
+            <span id="checklist-progress" class="checklist-progress">0/0 đã rà soát</span>
+          </div>
+          <p class="checklist-note">Một số yêu cầu pháp lý, con dấu thực tế, màu mực bút ký, độ dài đường kẻ đồ họa… không thể kết luận tuyệt đối bằng phần mềm. Hãy tích chọn khi đã rà soát xong.</p>
+          <div id="manual-checklist" class="manual-checklist"></div>
+        </div>
+      </div>
+
+      <!-- Download sample section -->
+      <div class="card downloads-card">
+        <h3>Tải xuống tệp mẫu .docx</h3>
+        <div class="download-links">
+          <a href="/api/sample/download/nd30" class="dl-link">⬇ Mẫu chuẩn Nghị định 30/2020/NĐ-CP (.docx)</a>
+          <a href="/api/sample/download/hd05" class="dl-link">⬇ Mẫu chuẩn Hướng dẫn 05-HD/VPTW 2026 (.docx)</a>
+          <a href="/api/sample/download/flawed" class="dl-link">⬇ Mẫu cố tình chứa lỗi để thử nghiệm (.docx)</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: SO SÁNH 2 QUY ĐỊNH -->
+    <section id="tab-compare" class="tab-panel">
+      <div class="card">
+        <h2>So sánh nhanh điểm khác biệt chính: Nghị định 30/2020 vs Hướng dẫn 05-HD/VPTW (2026)</h2>
+        <p class="section-desc">Giúp cán bộ văn thư và người soạn thảo tránh nhầm lẫn thể thức giữa văn bản hành chính nhà nước và văn bản của Đảng (quy định mới thay thế HD 36-HD/VPTW năm 2018).</p>
+        <div class="table-wrap">
+          <table class="ref-table">
+            <thead>
+              <tr>
+                <th style="width:24%">Thành phần thể thức</th>
+                <th style="width:38%">Nghị định 30/2020/NĐ-CP (Nhà nước)</th>
+                <th style="width:38%">Hướng dẫn 05-HD/VPTW 2026 (Đảng)</th>
+              </tr>
+            </thead>
+            <tbody id="compare-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: BẢNG TRA CỨU -->
+    <section id="tab-reference" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <h3>Phông &amp; Cỡ chữ chuẩn — Nghị định 30/2020/NĐ-CP</h3>
+          <div class="table-wrap">
+            <table class="ref-table compact">
+              <thead><tr><th>Thành phần</th><th>Loại chữ</th><th>Cỡ (pt)</th><th>Kiểu chữ</th></tr></thead>
+              <tbody id="nd30-typo-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Phông &amp; Cỡ chữ chuẩn — Hướng dẫn 05-HD/VPTW (2026)</h3>
+          <div class="table-wrap">
+            <table class="ref-table compact">
+              <thead><tr><th>Thành phần</th><th>Loại chữ</th><th>Cỡ (pt)</th><th>Kiểu chữ</th></tr></thead>
+              <tbody id="hd05-typo-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Chữ viết tắt tên loại — NĐ 30/2020 (Phụ lục III)</h3>
+          <div class="table-wrap">
+            <table class="ref-table compact">
+              <thead><tr><th>Tên loại văn bản</th><th>Ký hiệu viết tắt</th></tr></thead>
+              <tbody id="nd30-abbr-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Ký hiệu cơ quan thống nhất — HD 05-HD/VPTW (2026)</h3>
+          <div class="table-wrap">
+            <table class="ref-table compact">
+              <thead><tr><th>Tên cơ quan / tổ chức</th><th>Ký hiệu viết tắt</th></tr></thead>
+              <tbody id="hd05-organ-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      Chương trình kiểm tra thể thức văn bản chạy cục bộ (offline) • Bảo mật tài liệu nội bộ không gửi ra Internet.
+    </div>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

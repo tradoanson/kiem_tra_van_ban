@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Soạn dự thảo Word</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="container draft-top">
+      <h1>Soạn dự thảo Word</h1>
+      <a class="nav-tab" href="{{ url_for('index') }}">Kiểm tra tệp Word</a>
+    </div>
+  </header>
+  <main class="container main-content draft-page">
+    <form class="card draft-card" method="get">
+      <div class="draft-grid">
+        <label>Hệ thể thức
+          <select name="mode">
+            <option value="nd30" {% if mode == 'nd30' %}selected{% endif %}>Hành chính · Nghị định 30</option>
+            <option value="hd05" {% if mode == 'hd05' %}selected{% endif %}>Văn bản Đảng · Hướng dẫn 05</option>
+          </select>
+        </label>
+        <label>Loại văn bản
+          <select name="kind">
+            {% for name in draft_fields %}
+            <option {% if name == kind %}selected{% endif %}>{{ name }}</option>
+            {% endfor %}
+          </select>
+        </label>
+      </div>
+      <button class="btn btn-primary" type="submit">Mở mẫu</button>
+    </form>
+    <form class="card draft-card" method="post">
+      <h2>{{ kind }}</h2>
+      <input type="hidden" name="mode" value="{{ mode }}">
+      <input type="hidden" name="kind" value="{{ kind }}">
+      {% if error %}<p role="alert" class="draft-error">{{ error }}</p>{% endif %}
+      <div class="draft-grid">
+        {% for key, label, required in [
+          ('parent', 'Cơ quan cấp trên', false), ('issuer', 'Cơ quan ban hành', true),
+          ('number', 'Số văn bản', false),
+          ('code', 'Ký hiệu cơ quan và đơn vị' if kind == 'Công văn' and mode == 'nd30' else 'Ký hiệu cơ quan', false),
+          ('place', 'Địa danh', true), ('date', 'Ngày ban hành', false)] %}
+        <label>{{ label }}
+          <input name="{{ key }}" type="{{ 'date' if key == 'date' else 'text' }}" maxlength="250"
+                 value="{{ values.get(key, '') }}" {% if required %}required{% endif %}>
+        </label>
+        {% endfor %}
+      </div>
+      <label>Trích yếu <input name="subject" maxlength="250" value="{{ values.get('subject', '') }}" required></label>
+      {% for key, label in draft_fields[kind] %}
+      <label>{{ label }}
+        <textarea name="{{ key }}" rows="{{ 8 if key == 'content' else 3 }}" maxlength="12000"
+                  {% if key in required_details %}required{% endif %}>{{ values.get(key, '') }}</textarea>
+      </label>
+      {% endfor %}
+      <div class="draft-grid">
+        <label>Quyền hạn và chức vụ người ký
+          <textarea name="position" rows="3" maxlength="12000">{{ values.get('position', '') }}</textarea>
+        </label>
+        <label>Nơi nhận (mỗi dòng một mục)
+          <textarea name="recipients" rows="3" maxlength="12000">{{ values.get('recipients', '') }}</textarea>
+        </label>
+      </div>
+      <label>Họ và tên người ký <input name="signer" maxlength="250" value="{{ values.get('signer', '') }}"></label>
+      {% if kind == 'Biên bản' %}
+      <label>Họ và tên thư ký hoặc người lập biên bản
+        <input name="recorder" maxlength="250" value="{{ values.get('recorder', '') }}">
+      </label>
+      {% endif %}
+      <div class="draft-actions">
+        <button class="btn btn-primary" type="submit" name="action" value="download">Tải bản Word</button>
+        <button class="btn" type="submit" name="action" value="check">Kiểm tra thể thức</button>
+      </div>
+    </form>
+    {% if result %}
+    <section class="card draft-card">
+      <h2>Kết quả kiểm tra dự thảo</h2>
+      {% for item in result.findings if item.severity in ('ERROR', 'WARNING') %}
+      <article><strong>{{ 'Lỗi' if item.severity == 'ERROR' else 'Cảnh báo' }} · {{ item.title }}</strong>
+        <p>{{ item.message }}</p>
+        {% if item.regulation_ref %}<small>{{ item.regulation_ref }}</small>{% endif %}
+      </article>
+      {% else %}
+      <p>Bộ kiểm tra tự động chưa phát hiện lỗi hoặc cảnh báo.</p>
+      {% endfor %}
+    </section>
+    {% endif %}
+    <details class="card draft-card">
+      <summary>Danh mục tra cứu theo hệ thể thức đang chọn</summary>
+      <ul class="draft-catalog">
+        {% for name, code in catalog.items() %}
+        <li>{{ name }}{% if code %} ({{ code }}){% endif %}{% if name in draft_fields %} · Có mẫu soạn{% endif %}</li>
+        {% endfor %}
+      </ul>
+    </details>
+  </main>
+</body>
+</html>
