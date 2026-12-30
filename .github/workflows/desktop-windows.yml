@@ -1,0 +1,110 @@
+name: Desktop Windows
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/desktop-windows.yml]
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - name: Kiểm thử mã nguồn và đóng gói EXE
+        shell: pwsh
+        run: |
+          python -m pip install -r requirements.txt 'pyinstaller==6.17.0'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -m unittest test_checker -v 2>&1 | Tee-Object kiem_thu_ma_nguon.log
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          @'
+          from pathlib import Path
+          from zipfile import ZipFile
+          import sys
+          root = Path(sys.base_prefix) / "tcl"
+          for name in ("tcl", "tk"):
+              with ZipFile(next(root.glob(f"lib{name}*.zip"))) as archive:
+                  archive.extractall("build/tcl-runtime")
+          '@ | python -
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -m PyInstaller --noconfirm --onefile --windowed --name KiemTraVanBanDesktop --add-data 'samples;samples' --add-data 'build/tcl-runtime/tcl_library;_tcl_data' --add-data 'build/tcl-runtime/tk_library;_tk_data' native_desktop.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-build
+          path: |
+            dist/KiemTraVanBanDesktop.exe
+            kiem_thu_ma_nguon.log
+          if-no-files-found: error
+  verify:
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-build
+          path: incoming
+      - name: Chạy EXE trên máy Windows độc lập
+        shell: pwsh
+        run: |
+          $app = Join-Path $PWD 'Kiem tra van ban may thu'
+          New-Item -ItemType Directory -Path "$app/logs" -Force | Out-Null
+          Copy-Item incoming/dist/KiemTraVanBanDesktop.exe $app
+          Copy-Item incoming/kiem_thu_ma_nguon.log "$app/logs"
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          Remove-Item Env:PYTHONHOME,Env:PYTHONPATH -ErrorAction SilentlyContinue
+          if (Get-Command python.exe -ErrorAction SilentlyContinue) { throw 'Python is visible on the test PATH.' }
+          $log = "$app/logs/kiem_thu_desktop.log"
+          $p = Start-Process "$app/KiemTraVanBanDesktop.exe" -WorkingDirectory $app -ArgumentList '--self-test', ('"{0}"' -f $log) -PassThru -WindowStyle Hidden
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw 'Desktop test timed out.' }
+          if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log }
+          if ($p.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $log)) { throw "Desktop test failed: $($p.ExitCode)." }
+          Add-Content -LiteralPath $log -Value 'Runner Windows độc lập, không gọi Python bên ngoài EXE.'
+          'Giải nén và chạy KiemTraVanBanDesktop.exe trên Windows x64. Xem kết quả kiểm thử trong thư mục logs.' | Set-Content "$app/HUONG_DAN.txt" -Encoding utf8
+          Rename-Item -LiteralPath $app -NewName 'kiem_tra_van_ban'
+          $zip = 'kiem_tra_van_ban_desktop_native_x64.zip'
+          Compress-Archive -LiteralPath 'kiem_tra_van_ban' -DestinationPath $zip
+          "$((Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant())  $zip" | Set-Content 'SHA256SUMS.txt' -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-windows-x64
+          path: |
+            kiem_tra_van_ban_desktop_native_x64.zip
+            SHA256SUMS.txt
+          if-no-files-found: error
+  release:
+    if: github.event_name == 'push'
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-windows-x64
+      - name: Phát hành trên GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export GH_REPO="$GITHUB_REPOSITORY"
+          tag="$GITHUB_REF_NAME"
+          if [ "$GITHUB_REF_TYPE" != tag ]; then
+            tag=v1.0.1
+            if gh release view "$tag" >/dev/null 2>&1; then exit 0; fi
+          fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" kiem_tra_van_ban_desktop_native_x64.zip SHA256SUMS.txt
+          else
+            gh release create "$tag" kiem_tra_van_ban_desktop_native_x64.zip SHA256SUMS.txt \
+              --target "$GITHUB_SHA" --title "Desktop Windows x64 $tag" \
+              --notes "Giải nén và chạy KiemTraVanBanDesktop.exe. Gói có log kiểm thử trên runner Windows riêng và mã SHA-256."
+          fi
+          gh release view "$tag" --json url,assets
