@@ -97,7 +97,7 @@ jobs:
           export GH_REPO="$GITHUB_REPOSITORY"
           tag="$GITHUB_REF_NAME"
           if [ "$GITHUB_REF_TYPE" != tag ]; then
-            tag=v1.0.1
+            tag=v1.0.2
             if gh release view "$tag" >/dev/null 2>&1; then exit 0; fi
           fi
           if gh release view "$tag" >/dev/null 2>&1; then

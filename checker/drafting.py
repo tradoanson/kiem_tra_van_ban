@@ -97,7 +97,8 @@ def draft_docx(mode: str, kind: str, values) -> bytes:
             _p("Độc lập - Tự do - Hạnh phúc", size_pt=13, bold=True, align="center", bottom_border=True),
         ]
     right.append(_p(f"{data['place']}, {calendar}", italic=True, align="center"))
-    body = [_tbl([[(4000, left), (5350, right)]])]
+    left_width = 4650 if party and kind == "Tờ trình" and data["parent"].upper() == LOCAL_PARTY_PARENT else 4000
+    body = [_tbl([[(left_width, left), (9350 - left_width, right)]])]
     if not letter:
         body.extend([
             _p(kind.upper(), size_pt=16 if party else 14, bold=True, align="center", space_before_pt=12),
