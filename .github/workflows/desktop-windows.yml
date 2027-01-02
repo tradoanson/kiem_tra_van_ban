@@ -33,7 +33,7 @@ jobs:
                   archive.extractall("build/tcl-runtime")
           '@ | python -
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python -m PyInstaller --noconfirm --onefile --windowed --name KiemTraVanBanDesktop --add-data 'samples;samples' --add-data 'build/tcl-runtime/tcl_library;_tcl_data' --add-data 'build/tcl-runtime/tk_library;_tk_data' native_desktop.py
+          python -m PyInstaller --noconfirm --onefile --windowed --name KiemTraVanBanDesktop --add-data 'assets;assets' --add-data 'samples;samples' --add-data 'build/tcl-runtime/tcl_library;_tcl_data' --add-data 'build/tcl-runtime/tk_library;_tk_data' native_desktop.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
