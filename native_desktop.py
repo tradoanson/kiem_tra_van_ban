@@ -27,6 +27,9 @@ from checker.rules_data import COMPARISON_TABLE
 
 
 APP = "Kiểm tra và soạn thảo văn bản"
+DESIGN_CREDIT = "Design by Trà Sơn"
+COPYRIGHT = "Copyright © Trà Sơn, 2027"
+SPLASH_MS = 1800
 ROOT = Path(__file__).resolve().parent
 DATA = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local")) / "KiemTraVanBan"
 LOG = logging.getLogger("kiem_tra_van_ban.native")
@@ -165,6 +168,8 @@ class Desktop:
         self.status = tk.StringVar(value="Sẵn sàng")
         self.sections = {}
         self.nav = {}
+        self.logo = tk.PhotoImage(master=root, file=str(ROOT / "assets" / "logo_header.png"))
+        root.iconphoto(True, self.logo)
         self.setup_style()
         self.build_shell()
         self.build_check()
@@ -197,6 +202,16 @@ class Desktop:
         style.map("Treeview", background=[("selected", "#dce8ff")], foreground=[("selected", INK)])
 
     def build_shell(self):
+        # Xếp đầu và chân cửa sổ trước để không bị che khi cửa sổ thu nhỏ.
+        header = tk.Frame(self.root, bg=WHITE, highlightthickness=1, highlightbackground=LINE)
+        header.pack(fill="x", side="top")
+        self.credit_label = tk.Label(header, text=DESIGN_CREDIT, bg=WHITE, fg=INK,
+                                     font=("Segoe UI Semibold", 11))
+        self.credit_label.pack(side="left", padx=20)
+        self.logo_label = tk.Label(header, image=self.logo, bg=WHITE, bd=0)
+        self.logo_label.pack(side="right", padx=16, pady=4)
+        footer = ttk.Frame(self.root, padding=(12, 5))
+        footer.pack(fill="x", side="bottom")
         main = ttk.Frame(self.root)
         main.pack(fill="both", expand=True)
         rail = tk.Frame(main, bg=NAVY, width=208)
@@ -217,8 +232,8 @@ class Desktop:
                   font=("Segoe UI", 10)).pack(side="bottom", fill="x", padx=20, pady=16)
         self.canvas = ttk.Frame(main, padding=(22, 16, 22, 8))
         self.canvas.pack(side="left", fill="both", expand=True)
-        footer = ttk.Frame(self.root, padding=(12, 5))
-        footer.pack(fill="x", side="bottom")
+        self.copyright_label = ttk.Label(footer, text=COPYRIGHT, style="Muted.TLabel")
+        self.copyright_label.pack(side="right", padx=(12, 0))
         ttk.Label(footer, textvariable=self.status, style="Muted.TLabel").pack(side="left")
         self.progress = ttk.Progressbar(footer, mode="indeterminate", length=130)
 
@@ -315,16 +330,17 @@ class Desktop:
         self.filter.pack(side="right")
         self.filter.bind("<<ComboboxSelected>>", lambda _event: self.fill_findings())
         ttk.Label(actions, text="Hiển thị").pack(side="right", padx=8)
+        # Khung chi tiết được xếp từ đáy trước, danh sách co lại khi cửa sổ thấp.
+        detail, self.detail = text_area(page, height=3, editable=False)
+        detail.pack(side="bottom", fill="x")
+        ttk.Label(page, text="Chi tiết và căn cứ").pack(side="bottom", anchor="w", pady=(8, 3))
+        show_text(self.detail, "Chọn một mục trong danh sách để xem chi tiết.")
         wrapper, self.findings = table(page, (("level", "Mức độ", 100, False), ("rule", "Nội dung", 390, True),
                                                 ("location", "Vị trí", 140, True)), height=7)
         wrapper.pack(fill="both", expand=True)
         self.findings.tag_configure("ERROR", foreground="#a51e38")
         self.findings.tag_configure("WARNING", foreground="#875406")
         self.findings.bind("<<TreeviewSelect>>", self.show_finding)
-        ttk.Label(page, text="Chi tiết và căn cứ").pack(anchor="w", pady=(8, 3))
-        detail, self.detail = text_area(page, height=5, editable=False)
-        detail.pack(fill="x")
-        show_text(self.detail, "Chọn một mục trong danh sách để xem chi tiết.")
 
     def open_files(self):
         if self.pending is not None:
@@ -736,9 +752,43 @@ class Desktop:
         load()
 
 
+def show_splash(root):
+    """Hiện màn hình chờ có logo, sau đó mở cửa sổ chính."""
+    root.withdraw()
+    splash = tk.Toplevel(root)
+    splash.overrideredirect(True)
+    splash.configure(background=WHITE, highlightthickness=1, highlightbackground=LINE)
+    splash.image = tk.PhotoImage(master=splash, file=str(ROOT / "assets" / "logo_splash.png"))
+    tk.Label(splash, image=splash.image, bg=WHITE, bd=0).pack(padx=30, pady=(20, 4))
+    tk.Label(splash, text=DESIGN_CREDIT, bg=WHITE, fg=INK, font=("Segoe UI Semibold", 11)).pack()
+    tk.Label(splash, text=COPYRIGHT, bg=WHITE, fg=MUTED, font=("Segoe UI", 9)).pack(pady=(2, 16))
+    splash.update_idletasks()
+    x = (splash.winfo_screenwidth() - splash.winfo_reqwidth()) // 2
+    y = (splash.winfo_screenheight() - splash.winfo_reqheight()) // 2
+    splash.geometry(f"+{max(0, x)}+{max(0, y)}")
+
+    def finish():
+        splash.destroy()
+        root.deiconify()
+
+    root.after(SPLASH_MS, finish)
+    return splash
+
+
 def self_test(root, gui, result_path):
     messages = ["Kiểm thử bản Windows desktop trực tiếp"]
     original = (ROOT / "samples" / "mau_co_loi_de_test.docx").read_bytes()
+    splash = show_splash(root)
+    root.update()
+    assert splash.image.width() == 420
+    splash_end = root.tk.call("after", "info")
+    for job in root.tk.splitlist(splash_end):
+        root.after_cancel(job)
+    splash.destroy()
+    assert gui.logo.width() == 56 and gui.logo_label.cget("image")
+    assert gui.credit_label.cget("text") == DESIGN_CREDIT
+    assert str(gui.copyright_label.cget("text")) == COPYRIGHT
+    messages.append("Nhận diện: màn hình chờ, logo góc trên bên phải, dòng ghi công và bản quyền: ĐẠT")
     checked = analyze("Mẫu thử.docx", original, "auto")
     gui.display_documents([checked])
     root.update()
@@ -793,6 +843,7 @@ def main():
             gui.close()
         else:
             LOG.info("Khởi động ứng dụng Windows")
+            show_splash(root)
             root.mainloop()
         return 0
     except Exception as exc:
