@@ -419,6 +419,28 @@ PGS. Nguyễn Văn D
         self.assertEqual(dl.status_code, 200)
         self.assertTrue(dl.data.startswith(b"PK"))
 
+    def test_records_roundtrip(self) -> None:
+        import tempfile
+        from openpyxl import load_workbook
+        from records import DIRECTIONS, STATUSES, Records
+        with tempfile.TemporaryDirectory() as folder:
+            source = os.path.join(folder, "a.txt")
+            with open(source, "w") as handle:
+                handle.write("x")
+            store = Records(os.path.join(folder, "so"))
+            values = dict(direction=DIRECTIONS[0], subject="=Đề nghị", issued="05/01/2027", status=STATUSES[0])
+            key = store.save(values, attach=source)
+            self.assertEqual(len(store.search("đề NGHỊ")), 1)
+            self.assertEqual(store.search(direction=DIRECTIONS[1]), [])
+            target = os.path.join(folder, "so.xlsx")
+            store.export(target, store.search())
+            self.assertEqual(load_workbook(target).active["E2"].value, "=Đề nghị")
+            attached = store.path(store.get(key)["file"])
+            with self.assertRaises(ValueError):
+                store.save(dict(values, issued="31/02/2027"), key)
+            store.delete(key)
+            self.assertFalse(attached.exists())
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -9,7 +9,7 @@ from logging.handlers import RotatingFileHandler
 import os
 from pathlib import Path
 import sys
-from tempfile import NamedTemporaryFile
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 from uuid import uuid4
 from zipfile import ZipFile
 
@@ -24,6 +24,7 @@ from checker.report_export import export_excel, export_html, export_json
 from checker.report_types import REPORT_TYPE_LABELS
 from checker.review import WordReview
 from checker.rules_data import COMPARISON_TABLE
+from records import DIRECTIONS, FIELDS, STATUSES, Records
 
 
 APP = "Kiểm tra và soạn thảo văn bản"
@@ -33,9 +34,9 @@ SPLASH_MS = 1800
 ROOT = Path(__file__).resolve().parent
 DATA = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local")) / "KiemTraVanBan"
 LOG = logging.getLogger("kiem_tra_van_ban.native")
-NAVY = "#102441"
-BLUE = "#1d5ed8"
-BG = "#eef3fa"
+NAVY = "#102f25"
+BLUE = "#25634a"
+BG = "#eff3f0"
 INK = "#13243d"
 MUTED = "#445972"
 WHITE = "#ffffff"
@@ -175,6 +176,7 @@ class Desktop:
         self.build_check()
         self.build_draft()
         self.build_reference()
+        self.build_manage()
         self.select_page("check")
         root.bind("<Control-o>", lambda _event: self.open_files())
         root.protocol("WM_DELETE_WINDOW", self.close)
@@ -193,7 +195,7 @@ class Desktop:
         style.configure("TButton", padding=(12, 7), background=WHITE, bordercolor=LINE)
         style.map("TButton", background=[("active", "#e0ebfc")])
         style.configure("Primary.TButton", background=BLUE, foreground=WHITE, bordercolor=BLUE)
-        style.map("Primary.TButton", background=[("disabled", "#7694bc"), ("active", "#164aaa")],
+        style.map("Primary.TButton", background=[("disabled", "#7694bc"), ("active", "#1b4a37")],
                   foreground=[("disabled", WHITE)])
         style.configure("TCombobox", padding=5, fieldbackground=WHITE)
         style.configure("TEntry", padding=5, fieldbackground=WHITE)
@@ -205,11 +207,19 @@ class Desktop:
         # Xếp đầu và chân cửa sổ trước để không bị che khi cửa sổ thu nhỏ.
         header = tk.Frame(self.root, bg=WHITE, highlightthickness=1, highlightbackground=LINE)
         header.pack(fill="x", side="top")
-        self.credit_label = tk.Label(header, text=DESIGN_CREDIT, bg=WHITE, fg=INK,
-                                     font=("Segoe UI Semibold", 11))
-        self.credit_label.pack(side="left", padx=20)
+        self.emblem = tk.PhotoImage(master=self.root, file=str(ROOT / "assets" / "emblem.png"))
+        tk.Label(header, image=self.emblem, bg=WHITE, bd=0).pack(side="left", padx=(18, 14), pady=4)
+        titles = tk.Frame(header, bg=WHITE)
+        titles.pack(side="left")
+        for text, color, size in (("CÔNG AN THÀNH PHỐ HỒ CHÍ MINH", MUTED, 11),
+                                  ("CÔNG AN PHƯỜNG ĐÔNG HƯNG THUẬN", INK, 15)):
+            tk.Label(titles, text=text, bg=WHITE, fg=color, font=("Segoe UI Semibold", size)).pack(anchor="w")
+        self.credit_label = tk.Label(titles, text=DESIGN_CREDIT, bg=WHITE, fg=BLUE,
+                                     font=("Segoe UI Semibold", 10))
+        self.credit_label.pack(anchor="w")
         self.logo_label = tk.Label(header, image=self.logo, bg=WHITE, bd=0)
         self.logo_label.pack(side="right", padx=16, pady=4)
+        tk.Frame(self.root, bg="#d9b662", height=3).pack(fill="x", side="top")
         footer = ttk.Frame(self.root, padding=(12, 5))
         footer.pack(fill="x", side="bottom")
         main = ttk.Frame(self.root)
@@ -219,16 +229,17 @@ class Desktop:
         rail.pack_propagate(False)
         tk.Label(rail, text="VĂN BẢN", bg=NAVY, fg=WHITE, font=("Segoe UI Semibold", 15),
                  anchor="w").pack(fill="x", padx=20, pady=(24, 2))
-        tk.Label(rail, text="Kiểm tra và soạn thảo", bg=NAVY, fg="#b9cce4", anchor="w",
+        tk.Label(rail, text="Kiểm tra và soạn thảo", bg=NAVY, fg="#c5d9cf", anchor="w",
                  font=("Segoe UI", 10)).pack(fill="x", padx=20, pady=(0, 24))
-        for key, label in (("check", "Kiểm tra văn bản"), ("draft", "Soạn dự thảo"), ("reference", "Tra cứu thể thức")):
+        for key, label in (("check", "Kiểm tra văn bản"), ("draft", "Soạn dự thảo"), ("reference", "Tra cứu thể thức"),
+                           ("manage", "Quản lý văn bản")):
             button = tk.Button(rail, text=label, command=lambda key=key: self.select_page(key),
-                               bg=NAVY, fg=WHITE, activebackground="#26466d", activeforeground=WHITE,
+                               bg=NAVY, fg=WHITE, activebackground="#2d5e4b", activeforeground=WHITE,
                                bd=0, anchor="w", padx=12, pady=11, font=("Segoe UI Semibold", 10))
             button.pack(fill="x", padx=10, pady=2)
             self.nav[key] = button
-        tk.Button(rail, text="Mở thư mục nhật ký", command=self.open_logs, bg=NAVY, fg="#b9cce4",
-                  activebackground="#26466d", activeforeground=WHITE, bd=0, anchor="w",
+        tk.Button(rail, text="Mở thư mục nhật ký", command=self.open_logs, bg=NAVY, fg="#c5d9cf",
+                  activebackground="#2d5e4b", activeforeground=WHITE, bd=0, anchor="w",
                   font=("Segoe UI", 10)).pack(side="bottom", fill="x", padx=20, pady=16)
         self.canvas = ttk.Frame(main, padding=(22, 16, 22, 8))
         self.canvas.pack(side="left", fill="both", expand=True)
@@ -249,7 +260,7 @@ class Desktop:
             page.pack_forget()
         self.sections[key].pack(fill="both", expand=True)
         for section, button in self.nav.items():
-            button.configure(bg="#254a79" if key == section else NAVY)
+            button.configure(bg="#2d5e4b" if key == section else NAVY)
 
     def close(self):
         if self.pending is not None:
@@ -338,9 +349,134 @@ class Desktop:
         wrapper, self.findings = table(page, (("level", "Mức độ", 100, False), ("rule", "Nội dung", 390, True),
                                                 ("location", "Vị trí", 140, True)), height=7)
         wrapper.pack(fill="both", expand=True)
+        self.center = tk.PhotoImage(master=self.root, file=str(ROOT / "assets" / "logo_center.png"))
+        self.watermark = tk.Label(wrapper, image=self.center, bg=WHITE, bd=0)
+        self.watermark.place(relx=.5, rely=.55, anchor="center")
         self.findings.tag_configure("ERROR", foreground="#a51e38")
         self.findings.tag_configure("WARNING", foreground="#875406")
         self.findings.bind("<<TreeviewSelect>>", self.show_finding)
+
+    def build_manage(self):
+        page = self.page("manage", "Quản lý văn bản", "Sổ văn bản đến và đi, lưu ngay trên máy này.")
+        self.records = Records(DATA / "so_van_ban")
+        bar = ttk.Frame(page)
+        bar.pack(fill="x", pady=(0, 8))
+        self.query = tk.StringVar()
+        ttk.Label(bar, text="Tìm").pack(side="left", padx=(0, 6))
+        ttk.Entry(bar, textvariable=self.query).pack(side="left", fill="x", expand=True)
+        self.query.trace_add("write", lambda *_: self.fill_records())
+        self.filters = []
+        for values in (("Mọi loại sổ", *DIRECTIONS), ("Mọi trạng thái", *STATUSES)):
+            box = ttk.Combobox(bar, values=values, state="readonly", width=15)
+            box.current(0)
+            box.pack(side="left", padx=(8, 0))
+            box.bind("<<ComboboxSelected>>", lambda _event: self.fill_records())
+            self.filters.append(box)
+        actions = ttk.Frame(page)
+        actions.pack(side="bottom", fill="x", pady=(8, 0))
+        for label, command in (("Thêm…", self.edit_record), ("Sửa…", lambda: self.with_record(self.edit_record)),
+                               ("Mở tệp", lambda: self.with_record(self.open_record)),
+                               ("Kiểm tra thể thức", lambda: self.with_record(self.check_record)),
+                               ("Xóa", lambda: self.with_record(self.delete_record)),
+                               ("Xuất Excel…", self.export_records)):
+            ttk.Button(actions, text=label, command=command).pack(side="left", padx=(0, 6))
+        wrapper, self.record_table = table(page, tuple(
+            (key, label, 260 if key == "subject" else 110, key in ("subject", "organ")) for key, label in FIELDS))
+        wrapper.pack(fill="both", expand=True)
+        self.record_table.bind("<Double-1>", lambda _event: self.with_record(self.edit_record))
+        self.fill_records()
+
+    def filtered_records(self):
+        direction, status = (box.get() if box.current() > 0 else "" for box in self.filters)
+        return self.records.search(self.query.get(), direction, status)
+
+    def fill_records(self):
+        self.record_table.delete(*self.record_table.get_children())
+        try:
+            for row in self.filtered_records():
+                self.record_table.insert("", "end", iid=str(row["id"]), values=[row[k] for k, _ in FIELDS])
+        except Exception as exc:
+            LOG.error("Không đọc được sổ văn bản: %s", type(exc).__name__)
+            self.status.set("Không đọc được sổ văn bản")
+
+    def with_record(self, action):
+        chosen = self.record_table.selection()
+        if not chosen:
+            messagebox.showinfo(APP, "Hãy chọn một văn bản trong danh sách.")
+            return
+        action(int(chosen[0]))
+
+    def edit_record(self, record_id=None):
+        old = self.records.get(record_id) if record_id else {"direction": DIRECTIONS[0], "status": STATUSES[0]}
+        dialog = tk.Toplevel(self.root)
+        dialog.title("Thông tin văn bản")
+        dialog.transient(self.root)
+        frame = ttk.Frame(dialog, padding=16)
+        frame.pack(fill="both", expand=True)
+        choices = {"direction": DIRECTIONS, "status": STATUSES}
+        inputs, attach = {}, tk.StringVar()
+        for row, (key, label) in enumerate(FIELDS):
+            ttk.Label(frame, text=label).grid(row=row, column=0, sticky="w", pady=4, padx=(0, 10))
+            value = tk.StringVar(value=old.get(key, ""))
+            widget = (ttk.Combobox(frame, textvariable=value, values=choices[key], state="readonly")
+                      if key in choices else ttk.Entry(frame, textvariable=value))
+            widget.grid(row=row, column=1, sticky="ew", pady=4)
+            inputs[key] = value
+        frame.columnconfigure(1, minsize=380, weight=1)
+
+        def pick():
+            path = filedialog.askopenfilename(parent=dialog, title="Chọn tệp đính kèm", filetypes=[
+                ("Văn bản", "*.docx *.doc *.pdf *.txt"), ("Tất cả", "*.*")])
+            if path:
+                attach.set(path)
+
+        def save():
+            try:
+                self.records.save({k: v.get() for k, v in inputs.items()}, record_id, attach.get())
+            except Exception as exc:
+                messagebox.showerror(APP, str(exc), parent=dialog)
+                return
+            dialog.destroy()
+            self.fill_records()
+        ttk.Button(frame, text="Đính kèm tệp…", command=pick).grid(row=len(FIELDS), column=0, sticky="w", pady=6)
+        ttk.Label(frame, textvariable=attach, wraplength=380).grid(row=len(FIELDS), column=1, sticky="w")
+        ttk.Button(frame, text="Lưu", command=save, style="Primary.TButton").grid(
+            row=len(FIELDS) + 1, column=1, sticky="e", pady=(8, 0))
+
+    def record_file(self, record_id):
+        path = self.records.path(self.records.get(record_id)["file"])
+        if path is None or not path.exists():
+            messagebox.showinfo(APP, "Văn bản này chưa có tệp đính kèm.")
+            return None
+        return path
+
+    def open_record(self, record_id):
+        path = self.record_file(record_id)
+        if path:
+            try:
+                os.startfile(path)
+            except OSError as exc:
+                messagebox.showerror(APP, f"Không mở được tệp.\n{exc}")
+
+    def check_record(self, record_id):
+        path = self.record_file(record_id)
+        if path:
+            self.select_page("check")
+            self.check_paths([path])
+
+    def delete_record(self, record_id):
+        if messagebox.askyesno(APP, "Xóa văn bản này và bản sao tệp đính kèm?"):
+            self.records.delete(record_id)
+            self.fill_records()
+
+    def export_records(self):
+        target = filedialog.asksaveasfilename(parent=self.root, defaultextension=".xlsx",
+                                              initialfile="so_van_ban.xlsx", filetypes=[("Excel", "*.xlsx")])
+        if target:
+            try:
+                self.records.export(target, self.filtered_records())
+            except OSError as exc:
+                messagebox.showerror(APP, f"Không lưu được tệp Excel.\n{exc}")
 
     def open_files(self):
         if self.pending is not None:
@@ -400,6 +536,7 @@ class Desktop:
         ttk.Button(frame, text="Kiểm tra", command=check, style="Primary.TButton").pack(side="right")
 
     def display_documents(self, docs):
+        self.watermark.place_forget()
         self.docs = docs
         self.session_id = uuid4().hex
         self.doc_picker.configure(state="readonly", values=[f"{i}. {doc.name}" for i, doc in enumerate(docs, 1)])
@@ -785,7 +922,7 @@ def self_test(root, gui, result_path):
     for job in root.tk.splitlist(splash_end):
         root.after_cancel(job)
     splash.destroy()
-    assert gui.logo.width() == 56 and gui.logo_label.cget("image")
+    assert gui.logo.width() == 72 and gui.emblem.width() == 88 and gui.logo_label.cget("image")
     assert gui.credit_label.cget("text") == DESIGN_CREDIT
     assert str(gui.copyright_label.cget("text")) == COPYRIGHT
     messages.append("Nhận diện: màn hình chờ, logo góc trên bên phải, dòng ghi công và bản quyền: ĐẠT")
@@ -823,6 +960,14 @@ def self_test(root, gui, result_path):
     root.update()
     messages.append("Mở trang soạn dự thảo và tra cứu; xuất mẫu Tờ trình năm dòng: ĐẠT")
     assert not any(module in sys.modules for module in ("flask", "werkzeug", "webbrowser"))
+    with TemporaryDirectory() as folder:
+        gui.records = Records(folder)
+        gui.records.save(dict(direction=DIRECTIONS[0], subject="Thử sổ văn bản", status=STATUSES[0]))
+        gui.select_page("manage")
+        gui.fill_records()
+        root.update()
+        assert len(gui.record_table.get_children()) == 1
+    messages.append("Trang quản lý văn bản: thêm và hiển thị bản ghi: ĐẠT")
     messages.append("Không nạp Flask, Werkzeug hoặc trình mở trình duyệt khi chạy thử.")
     messages.append("Chưa xác nhận bố cục hiển thị của tệp xuất bằng Microsoft Word.")
     result_path.write_text("\n".join(messages) + "\n", encoding="utf-8")
